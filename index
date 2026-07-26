@@ -1,0 +1,2403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0"
+  />
+
+  <title>My Travel Map</title>
+
+  <meta
+    name="description"
+    content="An interactive world map showing the cities I have visited."
+  />
+
+  <!-- Leaflet -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  />
+
+  <style>
+    :root {
+      --background: #07111f;
+      --panel: rgba(14, 28, 45, 0.97);
+      --panel-light: #142a42;
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f5f8fc;
+      --muted: #9fb1c5;
+      --accent: #4dd4ac;
+      --accent-dark: #063b2d;
+      --danger: #ff6b6b;
+      --warning: #f6c65b;
+      --shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      color: var(--text);
+      background: var(--background);
+      font-family:
+        Inter, ui-sans-serif, system-ui, -apple-system,
+        BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    button,
+    input,
+    textarea {
+      font: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    /* Sidebar */
+
+    .sidebar {
+      position: relative;
+      z-index: 1000;
+      height: 100%;
+      padding: 28px 22px;
+      overflow-y: auto;
+      background:
+        radial-gradient(
+          circle at top left,
+          rgba(77, 212, 172, 0.15),
+          transparent 35%
+        ),
+        var(--panel);
+      border-right: 1px solid var(--border);
+      box-shadow: 10px 0 40px rgba(0, 0, 0, 0.2);
+    }
+
+    .brand {
+      margin-bottom: 22px;
+    }
+
+    .brand-label {
+      color: var(--accent);
+      font-size: 0.76rem;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .brand h1 {
+      margin: 8px 0 6px;
+      font-size: 2rem;
+      line-height: 1.05;
+    }
+
+    .brand p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    .storage-warning {
+      display: none;
+      margin: 15px 0;
+      padding: 12px;
+      color: #ffe9b2;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      background: rgba(246, 198, 91, 0.1);
+      border: 1px solid rgba(246, 198, 91, 0.35);
+      border-radius: 12px;
+    }
+
+    .storage-warning.visible {
+      display: block;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin: 20px 0;
+    }
+
+    .stat {
+      padding: 14px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 1.45rem;
+    }
+
+    .stat span {
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+
+    .toolbar {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .search,
+    .form-input,
+    .form-textarea {
+      width: 100%;
+      padding: 12px 14px;
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      outline: none;
+    }
+
+    .search:focus,
+    .form-input:focus,
+    .form-textarea:focus {
+      border-color: var(--accent);
+    }
+
+    .button-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn {
+      min-height: 42px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-weight: 700;
+      background: var(--panel-light);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      transition:
+        transform 0.2s ease,
+        border-color 0.2s ease,
+        background 0.2s ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      border-color: rgba(77, 212, 172, 0.6);
+    }
+
+    .btn:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+      transform: none;
+    }
+
+    .btn-primary {
+      color: #052119;
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover {
+      background: #68e7c0;
+    }
+
+    .btn-danger {
+      color: #ffd7d7;
+      background: rgba(255, 107, 107, 0.1);
+      border-color: rgba(255, 107, 107, 0.35);
+    }
+
+    .trip-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .trip-card {
+      width: 100%;
+      padding: 15px;
+      color: inherit;
+      text-align: left;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      transition: 0.2s ease;
+    }
+
+    .trip-card:hover,
+    .trip-card.active {
+      transform: translateX(3px);
+      background: rgba(77, 212, 172, 0.09);
+      border-color: rgba(77, 212, 172, 0.55);
+    }
+
+    .trip-card h3 {
+      margin: 0 0 5px;
+      font-size: 1rem;
+    }
+
+    .trip-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .trip-meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 10px;
+      color: var(--accent);
+      font-size: 0.77rem;
+      font-weight: 700;
+    }
+
+    /* Map */
+
+    .map-area {
+      position: relative;
+      min-width: 0;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      background: #0d1d2f;
+    }
+
+    .map-instruction {
+      position: absolute;
+      z-index: 900;
+      top: 20px;
+      left: 50%;
+      display: none;
+      max-width: calc(100% - 40px);
+      padding: 11px 16px;
+      color: #06251c;
+      font-weight: 800;
+      text-align: center;
+      background: var(--accent);
+      border-radius: 999px;
+      box-shadow: var(--shadow);
+      transform: translateX(-50%);
+    }
+
+    .map-instruction.visible {
+      display: block;
+    }
+
+    .travel-marker {
+      display: grid;
+      width: 32px;
+      height: 32px;
+      place-items: center;
+      background: var(--accent);
+      border: 4px solid white;
+      border-radius: 50% 50% 50% 10%;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+      transform: rotate(-45deg);
+    }
+
+    .travel-marker::after {
+      width: 6px;
+      height: 6px;
+      content: "";
+      background: var(--accent-dark);
+      border-radius: 50%;
+    }
+
+    .temporary-marker {
+      background: var(--warning);
+    }
+
+    /* Detail panel */
+
+    .detail-panel {
+      position: absolute;
+      z-index: 1100;
+      top: 18px;
+      right: 18px;
+      bottom: 18px;
+      width: min(440px, calc(100% - 36px));
+      padding: 20px;
+      overflow-y: auto;
+      background: rgba(10, 23, 38, 0.96);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(16px);
+      transform: translateX(calc(100% + 40px));
+      transition: transform 0.3s ease;
+    }
+
+    .detail-panel.open {
+      transform: translateX(0);
+    }
+
+    .detail-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .detail-panel h2 {
+      margin: 0;
+      font-size: 1.7rem;
+    }
+
+    .country {
+      margin: 5px 0 0;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .icon-btn {
+      display: grid;
+      flex: 0 0 38px;
+      width: 38px;
+      height: 38px;
+      color: var(--text);
+      place-items: center;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border);
+      border-radius: 50%;
+    }
+
+    .date-box {
+      margin: 18px 0;
+      padding: 14px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+    }
+
+    .date-box strong,
+    .date-box span {
+      display: block;
+    }
+
+    .date-box span {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+
+    .description {
+      color: #d6e0ea;
+      line-height: 1.65;
+      white-space: pre-line;
+    }
+
+    .detail-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 18px 0;
+    }
+
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .gallery a {
+      display: block;
+      overflow: hidden;
+      background: var(--panel-light);
+      border-radius: 14px;
+    }
+
+    .gallery img {
+      display: block;
+      width: 100%;
+      height: 150px;
+      object-fit: cover;
+      transition: transform 0.2s ease;
+    }
+
+    .gallery img:hover {
+      transform: scale(1.04);
+    }
+
+    .empty-message {
+      padding: 22px 14px;
+      color: var(--muted);
+      text-align: center;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px dashed var(--border);
+      border-radius: 14px;
+    }
+
+    /* Modal */
+
+    .modal-backdrop {
+      position: fixed;
+      z-index: 2000;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: rgba(0, 0, 0, 0.68);
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      width: min(680px, 100%);
+      max-height: 92vh;
+      padding: 24px;
+      overflow-y: auto;
+      background: #0d2034;
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 18px;
+    }
+
+    .modal h2 {
+      margin: 0;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .field {
+      display: grid;
+      gap: 7px;
+    }
+
+    .field.full {
+      grid-column: 1 / -1;
+    }
+
+    .field label {
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+
+    .form-textarea {
+      min-height: 95px;
+      resize: vertical;
+    }
+
+    .location-search-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+    }
+
+    .location-search-row .btn {
+      min-width: 100px;
+    }
+
+    .location-results {
+      display: grid;
+      gap: 8px;
+    }
+
+    .location-result {
+      width: 100%;
+      padding: 12px;
+      color: var(--text);
+      text-align: left;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .location-result:hover {
+      background: rgba(77, 212, 172, 0.1);
+      border-color: var(--accent);
+    }
+
+    .location-result strong {
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .location-result span {
+      color: var(--muted);
+      font-size: 0.8rem;
+      line-height: 1.4;
+    }
+
+    .selected-location {
+      display: none;
+      padding: 12px 14px;
+      color: #dffdf4;
+      background: rgba(77, 212, 172, 0.1);
+      border: 1px solid rgba(77, 212, 172, 0.45);
+      border-radius: 12px;
+    }
+
+    .selected-location.visible {
+      display: block;
+    }
+
+    .selected-location strong {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .selected-location span {
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    .search-status {
+      min-height: 20px;
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    .help {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.8rem;
+      line-height: 1.5;
+    }
+
+    .attribution-note {
+      color: var(--muted);
+      font-size: 0.72rem;
+    }
+
+    .form-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .leaflet-control-attribution {
+      font-size: 10px;
+    }
+
+    @media (max-width: 800px) {
+      .app {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 1fr;
+      }
+
+      .sidebar {
+        height: auto;
+        max-height: 42vh;
+        padding: 18px;
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .brand h1 {
+        font-size: 1.55rem;
+      }
+
+      .map-area {
+        min-height: 58vh;
+      }
+
+      .detail-panel {
+        top: auto;
+        right: 10px;
+        bottom: 10px;
+        left: 10px;
+        width: auto;
+        max-height: 75%;
+        transform: translateY(calc(100% + 30px));
+      }
+
+      .detail-panel.open {
+        transform: translateY(0);
+      }
+
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .field.full {
+        grid-column: auto;
+      }
+
+      .location-search-row {
+        grid-template-columns: 1fr;
+      }
+
+      .gallery img {
+        height: 125px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="app">
+    <aside class="sidebar">
+      <header class="brand">
+        <div class="brand-label">Travel journal</div>
+        <h1>My World Map</h1>
+        <p>The cities, dates and memories collected along the way.</p>
+      </header>
+
+      <div id="storageWarning" class="storage-warning">
+        Browser storage is unavailable in this preview. Trips will remain
+        available only until you refresh the page. Storage should work when
+        the website is opened normally through GitHub Pages.
+      </div>
+
+      <section class="stats">
+        <div class="stat">
+          <strong id="cityCount">0</strong>
+          <span>Cities</span>
+        </div>
+
+        <div class="stat">
+          <strong id="countryCount">0</strong>
+          <span>Countries</span>
+        </div>
+      </section>
+
+      <section class="toolbar">
+        <!-- Search existing trips -->
+        <input
+          id="tripSearchInput"
+          class="search"
+          type="search"
+          placeholder="Search your trips..."
+          aria-label="Search existing trips"
+        />
+
+        <div class="button-row">
+          <button
+            id="addTripButton"
+            class="btn btn-primary"
+            type="button"
+          >
+            + Add trip
+          </button>
+
+          <button
+            id="exportButton"
+            class="btn"
+            type="button"
+          >
+            Export JSON
+          </button>
+        </div>
+
+        <div class="button-row">
+          <button
+            id="importButton"
+            class="btn"
+            type="button"
+          >
+            Import JSON
+          </button>
+
+          <button
+            id="resetButton"
+            class="btn btn-danger"
+            type="button"
+          >
+            Reset
+          </button>
+        </div>
+
+        <input
+          id="importInput"
+          class="hidden"
+          type="file"
+          accept="application/json"
+        />
+      </section>
+
+      <section id="tripList" class="trip-list"></section>
+    </aside>
+
+    <section class="map-area">
+      <div id="map"></div>
+
+      <div id="mapInstruction" class="map-instruction">
+        Search for a city or click the map to select a point
+      </div>
+
+      <article id="detailPanel" class="detail-panel">
+        <header class="detail-header">
+          <div>
+            <h2 id="detailCity"></h2>
+            <p id="detailCountry" class="country"></p>
+          </div>
+
+          <button
+            id="closeDetailButton"
+            class="icon-btn"
+            type="button"
+            aria-label="Close trip details"
+          >
+            ✕
+          </button>
+        </header>
+
+        <div class="date-box">
+          <strong id="detailDates"></strong>
+          <span id="detailDuration"></span>
+        </div>
+
+        <p id="detailDescription" class="description"></p>
+
+        <div class="detail-actions">
+          <button
+            id="albumButton"
+            class="btn btn-primary hidden"
+            type="button"
+          >
+            📷 Open Google Photos
+          </button>
+
+          <button
+            id="deleteTripButton"
+            class="btn btn-danger"
+            type="button"
+          >
+            Delete trip
+          </button>
+        </div>
+
+        <h3>Photo preview</h3>
+        <div id="gallery" class="gallery"></div>
+      </article>
+    </section>
+  </main>
+
+  <!-- Add trip modal -->
+  <div id="tripModal" class="modal-backdrop">
+    <section
+      class="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modalTitle"
+    >
+      <header class="modal-header">
+        <div>
+          <h2 id="modalTitle">Add a trip</h2>
+
+          <p class="help">
+            Search for a city or country, then select the correct result.
+          </p>
+        </div>
+
+        <button
+          id="closeModalButton"
+          class="icon-btn"
+          type="button"
+          aria-label="Close form"
+        >
+          ✕
+        </button>
+      </header>
+
+      <form id="tripForm">
+        <div class="form-grid">
+          <!-- Location search -->
+          <div class="field full">
+            <label for="locationSearchInput">
+              Search for a city or country
+            </label>
+
+            <div class="location-search-row">
+              <input
+                id="locationSearchInput"
+                class="form-input"
+                type="search"
+                placeholder="For example: Kyoto, Japan"
+                autocomplete="off"
+              />
+
+              <button
+                id="locationSearchButton"
+                class="btn btn-primary"
+                type="button"
+              >
+                Search
+              </button>
+            </div>
+
+            <p id="locationSearchStatus" class="search-status"></p>
+
+            <div
+              id="locationResults"
+              class="location-results"
+            ></div>
+
+            <small class="attribution-note">
+              Location search data © OpenStreetMap contributors
+            </small>
+          </div>
+
+          <!-- Selected location -->
+          <div class="field full">
+            <div
+              id="selectedLocation"
+              class="selected-location"
+            >
+              <strong id="selectedLocationName">
+                No location selected
+              </strong>
+
+              <span id="selectedLocationDetails"></span>
+            </div>
+          </div>
+
+          <!-- These fields remain editable but coordinates are hidden -->
+          <div class="field">
+            <label for="city">City</label>
+
+            <input
+              id="city"
+              name="city"
+              class="form-input"
+              required
+              placeholder="Filled after selecting a location"
+            />
+          </div>
+
+          <div class="field">
+            <label for="country">Country</label>
+
+            <input
+              id="country"
+              name="country"
+              class="form-input"
+              required
+              placeholder="Filled after selecting a location"
+            />
+          </div>
+
+          <div class="field">
+            <label for="startDate">Start date</label>
+
+            <input
+              id="startDate"
+              name="startDate"
+              class="form-input"
+              type="date"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="endDate">End date</label>
+
+            <input
+              id="endDate"
+              name="endDate"
+              class="form-input"
+              type="date"
+              required
+            />
+          </div>
+
+          <!-- Coordinates are used internally, not shown -->
+          <input
+            id="latitude"
+            name="latitude"
+            type="hidden"
+          />
+
+          <input
+            id="longitude"
+            name="longitude"
+            type="hidden"
+          />
+
+          <div class="field full">
+            <label for="description">Description</label>
+
+            <textarea
+              id="description"
+              name="description"
+              class="form-textarea"
+              placeholder="What did you enjoy about this trip?"
+            ></textarea>
+          </div>
+
+          <div class="field full">
+            <label for="albumUrl">
+              Google Photos shared album link
+            </label>
+
+            <input
+              id="albumUrl"
+              name="albumUrl"
+              class="form-input"
+              type="url"
+              placeholder="https://photos.app.goo.gl/..."
+            />
+
+            <p class="help">
+              Make sure link sharing is enabled for the Google Photos album.
+            </p>
+          </div>
+
+          <div class="field full">
+            <label for="photos">
+              Optional preview photo paths or URLs
+            </label>
+
+            <textarea
+              id="photos"
+              name="photos"
+              class="form-textarea"
+              placeholder="One photo per line:
+assets/photos/kyoto-1.jpg
+assets/photos/kyoto-2.jpg"
+            ></textarea>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button
+            id="cancelButton"
+            class="btn"
+            type="button"
+          >
+            Cancel
+          </button>
+
+          <button
+            class="btn btn-primary"
+            type="submit"
+          >
+            Save trip
+          </button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- Leaflet -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    /*
+      =========================================================
+      STARTER TRIPS
+      =========================================================
+
+      Replace these examples with your own trips.
+    */
+
+    const STARTER_TRIPS = [
+      {
+        id: "tokyo-2024",
+        city: "Tokyo",
+        country: "Japan",
+        startDate: "2024-04-05",
+        endDate: "2024-04-12",
+        latitude: 35.6762,
+        longitude: 139.6503,
+        description:
+          "Cherry blossoms, small cafés, late-night streets and unforgettable food.",
+        albumUrl: "",
+        photos: [
+          "https://images.unsplash.com/photo-1503899036084-c55cdd92da26?auto=format&fit=crop&w=1000&q=80"
+        ]
+      },
+      {
+        id: "paris-2023",
+        city: "Paris",
+        country: "France",
+        startDate: "2023-06-10",
+        endDate: "2023-06-16",
+        latitude: 48.8566,
+        longitude: 2.3522,
+        description:
+          "Museums, long walks along the Seine and evenings exploring local neighbourhoods.",
+        albumUrl: "",
+        photos: [
+          "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&w=1000&q=80"
+        ]
+      },
+      {
+        id: "new-york-2022",
+        city: "New York",
+        country: "United States",
+        startDate: "2022-09-18",
+        endDate: "2022-09-24",
+        latitude: 40.7128,
+        longitude: -74.006,
+        description:
+          "A week of city views, neighbourhood walks, museums and live music.",
+        albumUrl: "",
+        photos: [
+          "https://images.unsplash.com/photo-1485871981521-5b1fd3805eee?auto=format&fit=crop&w=1000&q=80"
+        ]
+      }
+    ];
+
+    /*
+      Keep the same key as the previous version so existing
+      browser data can still be loaded.
+    */
+
+    const STORAGE_KEY = "my-travel-map-trips-v2";
+
+    let browserStorage = null;
+    let storageAvailable = false;
+    let trips = [];
+    let selectedTripId = null;
+    let addMode = false;
+    let markers = [];
+    let temporaryMarker = null;
+    let lastLocationRequestTime = 0;
+
+    /*
+      =========================================================
+      STORAGE
+      =========================================================
+    */
+
+    function cloneStarterTrips() {
+      return JSON.parse(JSON.stringify(STARTER_TRIPS));
+    }
+
+    function initializeStorage() {
+      try {
+        const storage = window.localStorage;
+        const testKey = "__travel_map_storage_test__";
+
+        storage.setItem(testKey, "1");
+        storage.removeItem(testKey);
+
+        browserStorage = storage;
+        storageAvailable = true;
+      } catch (error) {
+        /*
+          A sandboxed preview can block localStorage.
+          Do not log the error because it is expected there.
+        */
+
+        browserStorage = null;
+        storageAvailable = false;
+      }
+    }
+
+    function loadTrips() {
+      if (!storageAvailable || !browserStorage) {
+        return cloneStarterTrips();
+      }
+
+      try {
+        const savedTrips = browserStorage.getItem(STORAGE_KEY);
+
+        if (!savedTrips) {
+          return cloneStarterTrips();
+        }
+
+        const parsedTrips = JSON.parse(savedTrips);
+
+        return Array.isArray(parsedTrips)
+          ? parsedTrips
+          : cloneStarterTrips();
+      } catch (error) {
+        return cloneStarterTrips();
+      }
+    }
+
+    function saveTrips() {
+      /*
+        If storage is blocked, trips remain in the current
+        page's memory without causing an error.
+      */
+
+      if (!storageAvailable || !browserStorage) {
+        return false;
+      }
+
+      try {
+        browserStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify(trips)
+        );
+
+        return true;
+      } catch (error) {
+        storageAvailable = false;
+        browserStorage = null;
+        showStorageWarning();
+
+        return false;
+      }
+    }
+
+    function showStorageWarning() {
+      const warning = document.getElementById("storageWarning");
+
+      if (!storageAvailable) {
+        warning.classList.add("visible");
+      } else {
+        warning.classList.remove("visible");
+      }
+    }
+
+    initializeStorage();
+    trips = loadTrips();
+
+    /*
+      =========================================================
+      MAP
+      =========================================================
+    */
+
+    const map = L.map("map", {
+      worldCopyJump: true,
+      minZoom: 2,
+      zoomControl: true
+    }).setView([24, 10], 2);
+
+    L.tileLayer(
+      "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+      {
+        maxZoom: 19,
+        attribution:
+          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+      }
+    ).addTo(map);
+
+    const markerIcon = L.divIcon({
+      className: "",
+      html: '<div class="travel-marker"></div>',
+      iconSize: [32, 32],
+      iconAnchor: [16, 30]
+    });
+
+    const temporaryMarkerIcon = L.divIcon({
+      className: "",
+      html:
+        '<div class="travel-marker temporary-marker"></div>',
+      iconSize: [32, 32],
+      iconAnchor: [16, 30]
+    });
+
+    /*
+      =========================================================
+      ELEMENTS
+      =========================================================
+    */
+
+    const elements = {
+      storageWarning:
+        document.getElementById("storageWarning"),
+
+      cityCount:
+        document.getElementById("cityCount"),
+
+      countryCount:
+        document.getElementById("countryCount"),
+
+      tripSearchInput:
+        document.getElementById("tripSearchInput"),
+
+      tripList:
+        document.getElementById("tripList"),
+
+      addTripButton:
+        document.getElementById("addTripButton"),
+
+      exportButton:
+        document.getElementById("exportButton"),
+
+      importButton:
+        document.getElementById("importButton"),
+
+      importInput:
+        document.getElementById("importInput"),
+
+      resetButton:
+        document.getElementById("resetButton"),
+
+      detailPanel:
+        document.getElementById("detailPanel"),
+
+      detailCity:
+        document.getElementById("detailCity"),
+
+      detailCountry:
+        document.getElementById("detailCountry"),
+
+      detailDates:
+        document.getElementById("detailDates"),
+
+      detailDuration:
+        document.getElementById("detailDuration"),
+
+      detailDescription:
+        document.getElementById("detailDescription"),
+
+      gallery:
+        document.getElementById("gallery"),
+
+      albumButton:
+        document.getElementById("albumButton"),
+
+      deleteTripButton:
+        document.getElementById("deleteTripButton"),
+
+      closeDetailButton:
+        document.getElementById("closeDetailButton"),
+
+      modal:
+        document.getElementById("tripModal"),
+
+      tripForm:
+        document.getElementById("tripForm"),
+
+      closeModalButton:
+        document.getElementById("closeModalButton"),
+
+      cancelButton:
+        document.getElementById("cancelButton"),
+
+      mapInstruction:
+        document.getElementById("mapInstruction"),
+
+      locationSearchInput:
+        document.getElementById("locationSearchInput"),
+
+      locationSearchButton:
+        document.getElementById("locationSearchButton"),
+
+      locationSearchStatus:
+        document.getElementById("locationSearchStatus"),
+
+      locationResults:
+        document.getElementById("locationResults"),
+
+      selectedLocation:
+        document.getElementById("selectedLocation"),
+
+      selectedLocationName:
+        document.getElementById("selectedLocationName"),
+
+      selectedLocationDetails:
+        document.getElementById("selectedLocationDetails"),
+
+      city:
+        document.getElementById("city"),
+
+      country:
+        document.getElementById("country"),
+
+      latitude:
+        document.getElementById("latitude"),
+
+      longitude:
+        document.getElementById("longitude")
+    };
+
+    /*
+      =========================================================
+      HELPERS
+      =========================================================
+    */
+
+    function escapeHTML(value = "") {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    function isSafeUrl(value) {
+      if (!value) {
+        return false;
+      }
+
+      try {
+        const url = new URL(value, window.location.href);
+
+        return ["http:", "https:"].includes(url.protocol);
+      } catch (error) {
+        return false;
+      }
+    }
+
+    function isValidGooglePhotosUrl(value) {
+      if (!value) {
+        return false;
+      }
+
+      try {
+        const url = new URL(value);
+
+        const allowedHosts = [
+          "photos.app.goo.gl",
+          "photos.google.com"
+        ];
+
+        return (
+          url.protocol === "https:" &&
+          allowedHosts.some(
+            (host) =>
+              url.hostname === host ||
+              url.hostname.endsWith("." + host)
+          )
+        );
+      } catch (error) {
+        return false;
+      }
+    }
+
+    function openGooglePhotosAlbum(albumUrl) {
+      if (!isValidGooglePhotosUrl(albumUrl)) {
+        alert(
+          "No valid Google Photos album has been added."
+        );
+
+        return;
+      }
+
+      const albumWindow = window.open(
+        albumUrl,
+        "_blank",
+        "noopener,noreferrer"
+      );
+
+      if (!albumWindow) {
+        alert(
+          "The album could not be opened. Please allow pop-ups for this website."
+        );
+      }
+    }
+
+    function formatDate(dateString) {
+      if (!dateString) {
+        return "";
+      }
+
+      return new Intl.DateTimeFormat("en", {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC"
+      }).format(
+        new Date(dateString + "T00:00:00Z")
+      );
+    }
+
+    function tripDuration(startDate, endDate) {
+      const start = new Date(
+        startDate + "T00:00:00Z"
+      );
+
+      const end = new Date(
+        endDate + "T00:00:00Z"
+      );
+
+      return Math.max(
+        1,
+        Math.round(
+          (end.getTime() - start.getTime()) / 86400000
+        ) + 1
+      );
+    }
+
+    function createTripId(city) {
+      const cityPart = city
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+
+      const randomPart =
+        typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : Math.random().toString(36).slice(2);
+
+      return `${cityPart || "trip"}-${randomPart}`;
+    }
+
+    function getResultCity(result) {
+      const address = result.address || {};
+
+      return (
+        address.city ||
+        address.town ||
+        address.village ||
+        address.municipality ||
+        address.county ||
+        result.name ||
+        ""
+      );
+    }
+
+    function getResultCountry(result) {
+      return result.address?.country || "";
+    }
+
+    /*
+      =========================================================
+      RENDER
+      =========================================================
+    */
+
+    function render() {
+      renderStats();
+      renderTripList();
+      renderMarkers();
+      showStorageWarning();
+    }
+
+    function renderStats() {
+      const countries = new Set(
+        trips
+          .map((trip) =>
+            String(trip.country || "")
+              .trim()
+              .toLowerCase()
+          )
+          .filter(Boolean)
+      );
+
+      elements.cityCount.textContent = trips.length;
+      elements.countryCount.textContent = countries.size;
+    }
+
+    function renderTripList() {
+      const searchTerm =
+        elements.tripSearchInput.value
+          .trim()
+          .toLowerCase();
+
+      const filteredTrips = [...trips]
+        .filter((trip) => {
+          const text =
+            `${trip.city} ${trip.country}`.toLowerCase();
+
+          return text.includes(searchTerm);
+        })
+        .sort((a, b) =>
+          String(b.startDate).localeCompare(
+            String(a.startDate)
+          )
+        );
+
+      if (!filteredTrips.length) {
+        elements.tripList.innerHTML = `
+          <div class="empty-message">
+            No trips found.
+          </div>
+        `;
+
+        return;
+      }
+
+      elements.tripList.innerHTML = filteredTrips
+        .map((trip) => {
+          const activeClass =
+            trip.id === selectedTripId
+              ? "active"
+              : "";
+
+          const albumLabel =
+            isValidGooglePhotosUrl(trip.albumUrl)
+              ? "📷 Album"
+              : "No album";
+
+          return `
+            <button
+              class="trip-card ${activeClass}"
+              type="button"
+              data-trip-id="${escapeHTML(trip.id)}"
+            >
+              <h3>
+                ${escapeHTML(trip.city)},
+                ${escapeHTML(trip.country)}
+              </h3>
+
+              <p>
+                ${formatDate(trip.startDate)}
+                –
+                ${formatDate(trip.endDate)}
+              </p>
+
+              <div class="trip-meta">
+                <span>
+                  ${tripDuration(
+                    trip.startDate,
+                    trip.endDate
+                  )} days
+                </span>
+
+                <span>${albumLabel}</span>
+              </div>
+            </button>
+          `;
+        })
+        .join("");
+
+      document
+        .querySelectorAll("[data-trip-id]")
+        .forEach((button) => {
+          button.addEventListener("click", () => {
+            openTrip(button.dataset.tripId);
+          });
+        });
+    }
+
+    function renderMarkers() {
+      markers.forEach((marker) => marker.remove());
+      markers = [];
+
+      trips.forEach((trip) => {
+        const latitude = Number(trip.latitude);
+        const longitude = Number(trip.longitude);
+
+        if (
+          !Number.isFinite(latitude) ||
+          !Number.isFinite(longitude)
+        ) {
+          return;
+        }
+
+        const marker = L.marker(
+          [latitude, longitude],
+          {
+            icon: markerIcon,
+            title: `${trip.city}, ${trip.country}`
+          }
+        ).addTo(map);
+
+        marker.bindTooltip(
+          `
+            <strong>${escapeHTML(trip.city)}</strong>
+            <br>
+            ${escapeHTML(trip.country)}
+          `,
+          {
+            direction: "top",
+            offset: [0, -24]
+          }
+        );
+
+        marker.on("click", () => {
+          openTrip(trip.id);
+        });
+
+        markers.push(marker);
+      });
+    }
+
+    function openTrip(tripId) {
+      const trip = trips.find(
+        (item) => item.id === tripId
+      );
+
+      if (!trip) {
+        return;
+      }
+
+      selectedTripId = trip.id;
+
+      elements.detailCity.textContent = trip.city;
+      elements.detailCountry.textContent = trip.country;
+
+      elements.detailDates.textContent =
+        `${formatDate(trip.startDate)} – ` +
+        `${formatDate(trip.endDate)}`;
+
+      elements.detailDuration.textContent =
+        `${tripDuration(
+          trip.startDate,
+          trip.endDate
+        )} days`;
+
+      elements.detailDescription.textContent =
+        trip.description ||
+        "No description has been added.";
+
+      renderGallery(
+        Array.isArray(trip.photos)
+          ? trip.photos
+          : []
+      );
+
+      if (isValidGooglePhotosUrl(trip.albumUrl)) {
+        elements.albumButton.classList.remove("hidden");
+
+        elements.albumButton.onclick = () => {
+          openGooglePhotosAlbum(trip.albumUrl);
+        };
+      } else {
+        elements.albumButton.classList.add("hidden");
+        elements.albumButton.onclick = null;
+      }
+
+      elements.detailPanel.classList.add("open");
+
+      renderTripList();
+
+      map.flyTo(
+        [
+          Number(trip.latitude),
+          Number(trip.longitude)
+        ],
+        Math.max(map.getZoom(), 6),
+        {
+          duration: 1.1
+        }
+      );
+    }
+
+    function renderGallery(photos) {
+      const safePhotos = photos.filter(isSafeUrl);
+
+      if (!safePhotos.length) {
+        elements.gallery.innerHTML = `
+          <div
+            class="empty-message"
+            style="grid-column: 1 / -1"
+          >
+            No preview photos have been added.
+            Use the Google Photos button to view the album.
+          </div>
+        `;
+
+        return;
+      }
+
+      elements.gallery.innerHTML = safePhotos
+        .map(
+          (photo, index) => `
+            <a
+              href="${escapeHTML(photo)}"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open photo ${index + 1}"
+            >
+              <img
+                src="${escapeHTML(photo)}"
+                alt="Travel photo ${index + 1}"
+                loading="lazy"
+              />
+            </a>
+          `
+        )
+        .join("");
+    }
+
+    /*
+      =========================================================
+      LOCATION SEARCH
+      =========================================================
+
+      Search is performed only after the visitor presses
+      the Search button or Enter. It is not autocomplete.
+    */
+
+    async function searchLocations() {
+      const query =
+        elements.locationSearchInput.value.trim();
+
+      if (query.length < 2) {
+        elements.locationSearchStatus.textContent =
+          "Enter at least two characters.";
+
+        return;
+      }
+
+      const now = Date.now();
+      const timeSinceLastRequest =
+        now - lastLocationRequestTime;
+
+      /*
+        Keep requests more than one second apart.
+      */
+
+      if (timeSinceLastRequest < 1100) {
+        elements.locationSearchStatus.textContent =
+          "Please wait a moment before searching again.";
+
+        return;
+      }
+
+      lastLocationRequestTime = now;
+
+      elements.locationSearchButton.disabled = true;
+      elements.locationSearchStatus.textContent =
+        "Searching…";
+      elements.locationResults.innerHTML = "";
+
+      const parameters = new URLSearchParams({
+        q: query,
+        format: "jsonv2",
+        addressdetails: "1",
+        limit: "5"
+      });
+
+      try {
+        const response = await fetch(
+          "https://nominatim.openstreetmap.org/search?" +
+          parameters.toString(),
+          {
+            method: "GET",
+            headers: {
+              Accept: "application/json"
+            }
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            `Search failed with status ${response.status}`
+          );
+        }
+
+        const results = await response.json();
+
+        if (!Array.isArray(results) || !results.length) {
+          elements.locationSearchStatus.textContent =
+            "No locations found. Try adding the country name.";
+
+          return;
+        }
+
+        elements.locationSearchStatus.textContent =
+          "Select the correct location:";
+
+        renderLocationResults(results);
+      } catch (error) {
+        elements.locationSearchStatus.textContent =
+          "Location search is unavailable. You can click the map and enter the city and country manually.";
+      } finally {
+        elements.locationSearchButton.disabled = false;
+      }
+    }
+
+    function renderLocationResults(results) {
+      elements.locationResults.innerHTML = results
+        .map((result, index) => {
+          const city =
+            getResultCity(result) || "Location";
+
+          const country =
+            getResultCountry(result);
+
+          return `
+            <button
+              class="location-result"
+              type="button"
+              data-location-result="${index}"
+            >
+              <strong>
+                ${escapeHTML(city)}
+                ${country
+                  ? `, ${escapeHTML(country)}`
+                  : ""}
+              </strong>
+
+              <span>
+                ${escapeHTML(result.display_name)}
+              </span>
+            </button>
+          `;
+        })
+        .join("");
+
+      document
+        .querySelectorAll("[data-location-result]")
+        .forEach((button) => {
+          button.addEventListener("click", () => {
+            const index = Number(
+              button.dataset.locationResult
+            );
+
+            selectLocation(results[index]);
+          });
+        });
+    }
+
+    function selectLocation(result) {
+      if (!result) {
+        return;
+      }
+
+      const latitude = Number(result.lat);
+      const longitude = Number(result.lon);
+
+      if (
+        !Number.isFinite(latitude) ||
+        !Number.isFinite(longitude)
+      ) {
+        return;
+      }
+
+      const city =
+        getResultCity(result) || result.name || "";
+
+      const country = getResultCountry(result);
+
+      elements.city.value = city;
+      elements.country.value = country;
+      elements.latitude.value = latitude;
+      elements.longitude.value = longitude;
+
+      showSelectedLocation(
+        city || "Selected location",
+        country || result.display_name
+      );
+
+      elements.locationResults.innerHTML = "";
+      elements.locationSearchStatus.textContent =
+        "Location selected.";
+
+      placeTemporaryMarker(latitude, longitude);
+
+      map.flyTo(
+        [latitude, longitude],
+        Math.max(map.getZoom(), 7),
+        {
+          duration: 1
+        }
+      );
+    }
+
+    function showSelectedLocation(name, details) {
+      elements.selectedLocationName.textContent = name;
+      elements.selectedLocationDetails.textContent =
+        details;
+
+      elements.selectedLocation.classList.add(
+        "visible"
+      );
+    }
+
+    /*
+      =========================================================
+      MANUAL MAP SELECTION
+      =========================================================
+    */
+
+    function placeTemporaryMarker(latitude, longitude) {
+      removeTemporaryMarker();
+
+      temporaryMarker = L.marker(
+        [latitude, longitude],
+        {
+          icon: temporaryMarkerIcon
+        }
+      ).addTo(map);
+
+      temporaryMarker.bindTooltip(
+        "New trip location",
+        {
+          permanent: true,
+          direction: "top",
+          offset: [0, -24]
+        }
+      );
+    }
+
+    function removeTemporaryMarker() {
+      if (temporaryMarker) {
+        temporaryMarker.remove();
+        temporaryMarker = null;
+      }
+    }
+
+    map.on("click", (event) => {
+      if (!addMode) {
+        return;
+      }
+
+      const latitude = event.latlng.lat;
+      const longitude = event.latlng.lng;
+
+      elements.latitude.value =
+        latitude.toFixed(6);
+
+      elements.longitude.value =
+        longitude.toFixed(6);
+
+      showSelectedLocation(
+        "Custom map point",
+        "Enter the city and country below."
+      );
+
+      placeTemporaryMarker(latitude, longitude);
+    });
+
+    /*
+      =========================================================
+      ADD TRIP MODAL
+      =========================================================
+    */
+
+    function openAddModal() {
+      addMode = true;
+
+      elements.tripForm.reset();
+      elements.locationResults.innerHTML = "";
+      elements.locationSearchStatus.textContent = "";
+      elements.selectedLocation.classList.remove(
+        "visible"
+      );
+
+      elements.modal.classList.add("open");
+      elements.mapInstruction.classList.add("visible");
+      elements.detailPanel.classList.remove("open");
+
+      setTimeout(() => {
+        elements.locationSearchInput.focus();
+      }, 50);
+    }
+
+    function closeAddModal() {
+      addMode = false;
+
+      elements.modal.classList.remove("open");
+      elements.mapInstruction.classList.remove("visible");
+
+      removeTemporaryMarker();
+    }
+
+    elements.locationSearchButton.addEventListener(
+      "click",
+      searchLocations
+    );
+
+    elements.locationSearchInput.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          searchLocations();
+        }
+      }
+    );
+
+    elements.tripForm.addEventListener(
+      "submit",
+      (event) => {
+        event.preventDefault();
+
+        const formData = new FormData(
+          elements.tripForm
+        );
+
+        const city = String(
+          formData.get("city")
+        ).trim();
+
+        const country = String(
+          formData.get("country")
+        ).trim();
+
+        const startDate = String(
+          formData.get("startDate")
+        );
+
+        const endDate = String(
+          formData.get("endDate")
+        );
+
+        const latitude = Number(
+          formData.get("latitude")
+        );
+
+        const longitude = Number(
+          formData.get("longitude")
+        );
+
+        const description = String(
+          formData.get("description")
+        ).trim();
+
+        const albumUrl = String(
+          formData.get("albumUrl")
+        ).trim();
+
+        const photos = String(
+          formData.get("photos")
+        )
+          .split("\n")
+          .map((photo) => photo.trim())
+          .filter(Boolean);
+
+        if (
+          !Number.isFinite(latitude) ||
+          !Number.isFinite(longitude)
+        ) {
+          alert(
+            "Search for a location and select a result, or click the map to choose a point."
+          );
+
+          return;
+        }
+
+        if (endDate < startDate) {
+          alert(
+            "The end date cannot be before the start date."
+          );
+
+          return;
+        }
+
+        if (
+          albumUrl &&
+          !isValidGooglePhotosUrl(albumUrl)
+        ) {
+          alert(
+            "Please enter a valid Google Photos shared album link."
+          );
+
+          return;
+        }
+
+        const trip = {
+          id: createTripId(city),
+          city,
+          country,
+          startDate,
+          endDate,
+          latitude,
+          longitude,
+          description,
+          albumUrl,
+          photos
+        };
+
+        trips.push(trip);
+
+        saveTrips();
+        closeAddModal();
+        render();
+        openTrip(trip.id);
+      }
+    );
+
+    /*
+      =========================================================
+      DELETE
+      =========================================================
+    */
+
+    elements.deleteTripButton.addEventListener(
+      "click",
+      () => {
+        const trip = trips.find(
+          (item) => item.id === selectedTripId
+        );
+
+        if (!trip) {
+          return;
+        }
+
+        const confirmed = confirm(
+          `Delete the trip to ${trip.city}, ${trip.country}?`
+        );
+
+        if (!confirmed) {
+          return;
+        }
+
+        trips = trips.filter(
+          (item) => item.id !== selectedTripId
+        );
+
+        selectedTripId = null;
+
+        saveTrips();
+
+        elements.detailPanel.classList.remove("open");
+
+        render();
+      }
+    );
+
+    /*
+      =========================================================
+      EXPORT
+      =========================================================
+    */
+
+    elements.exportButton.addEventListener(
+      "click",
+      () => {
+        const file = new Blob(
+          [JSON.stringify(trips, null, 2)],
+          {
+            type: "application/json"
+          }
+        );
+
+        const url = URL.createObjectURL(file);
+        const link = document.createElement("a");
+
+        link.href = url;
+        link.download = "my-travel-map-data.json";
+
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+
+        URL.revokeObjectURL(url);
+      }
+    );
+
+    /*
+      =========================================================
+      IMPORT
+      =========================================================
+    */
+
+    elements.importButton.addEventListener(
+      "click",
+      () => {
+        elements.importInput.click();
+      }
+    );
+
+    elements.importInput.addEventListener(
+      "change",
+      async () => {
+        const file = elements.importInput.files[0];
+
+        if (!file) {
+          return;
+        }
+
+        try {
+          const importedData = JSON.parse(
+            await file.text()
+          );
+
+          if (!Array.isArray(importedData)) {
+            throw new Error(
+              "The JSON file must contain an array."
+            );
+          }
+
+          const validTrips = importedData.filter(
+            (trip) => {
+              return (
+                trip &&
+                typeof trip.city === "string" &&
+                typeof trip.country === "string" &&
+                Number.isFinite(
+                  Number(trip.latitude)
+                ) &&
+                Number.isFinite(
+                  Number(trip.longitude)
+                )
+              );
+            }
+          );
+
+          if (
+            importedData.length > 0 &&
+            validTrips.length === 0
+          ) {
+            throw new Error(
+              "No valid trips were found."
+            );
+          }
+
+          trips = validTrips.map((trip) => ({
+            id:
+              trip.id ||
+              createTripId(trip.city),
+
+            city: String(trip.city),
+            country: String(trip.country),
+            startDate: String(
+              trip.startDate || ""
+            ),
+            endDate: String(
+              trip.endDate || ""
+            ),
+            latitude: Number(trip.latitude),
+            longitude: Number(trip.longitude),
+            description: String(
+              trip.description || ""
+            ),
+            albumUrl: String(
+              trip.albumUrl || ""
+            ),
+            photos: Array.isArray(trip.photos)
+              ? trip.photos
+              : []
+          }));
+
+          selectedTripId = null;
+
+          saveTrips();
+
+          elements.detailPanel.classList.remove(
+            "open"
+          );
+
+          render();
+
+          alert("Travel data imported successfully.");
+        } catch (error) {
+          alert(
+            `Could not import the file: ${error.message}`
+          );
+        } finally {
+          elements.importInput.value = "";
+        }
+      }
+    );
+
+    /*
+      =========================================================
+      RESET
+      =========================================================
+    */
+
+    elements.resetButton.addEventListener(
+      "click",
+      () => {
+        const confirmed = confirm(
+          "Reset the map to the starter trips? Your locally added trips will be removed."
+        );
+
+        if (!confirmed) {
+          return;
+        }
+
+        trips = cloneStarterTrips();
+        selectedTripId = null;
+
+        if (storageAvailable && browserStorage) {
+          try {
+            browserStorage.removeItem(STORAGE_KEY);
+          } catch (error) {
+            storageAvailable = false;
+            browserStorage = null;
+          }
+        }
+
+        elements.detailPanel.classList.remove("open");
+
+        render();
+      }
+    );
+
+    /*
+      =========================================================
+      GENERAL EVENTS
+      =========================================================
+    */
+
+    elements.tripSearchInput.addEventListener(
+      "input",
+      renderTripList
+    );
+
+    elements.addTripButton.addEventListener(
+      "click",
+      openAddModal
+    );
+
+    elements.closeModalButton.addEventListener(
+      "click",
+      closeAddModal
+    );
+
+    elements.cancelButton.addEventListener(
+      "click",
+      closeAddModal
+    );
+
+    elements.closeDetailButton.addEventListener(
+      "click",
+      () => {
+        selectedTripId = null;
+
+        elements.detailPanel.classList.remove("open");
+
+        renderTripList();
+      }
+    );
+
+    elements.modal.addEventListener(
+      "click",
+      (event) => {
+        if (event.target === elements.modal) {
+          closeAddModal();
+        }
+      }
+    );
+
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key !== "Escape") {
+          return;
+        }
+
+        if (
+          elements.modal.classList.contains("open")
+        ) {
+          closeAddModal();
+        } else {
+          selectedTripId = null;
+
+          elements.detailPanel.classList.remove(
+            "open"
+          );
+
+          renderTripList();
+        }
+      }
+    );
+
+    /*
+      =========================================================
+      START
+      =========================================================
+    */
+
+    render();
+  </script>
+</body>
+</html>
